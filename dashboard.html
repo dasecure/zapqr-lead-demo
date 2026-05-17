@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Leads dashboard · demo</title>
+<style>
+  :root {
+    --bg: #0b0d12;
+    --panel: #131722;
+    --panel-2: #1a1f2e;
+    --text: #e7ebf3;
+    --muted: #8892a8;
+    --line: #232a3a;
+    --accent: #7c5cff;
+    --hot: #ef4444;
+    --warm: #f59e0b;
+    --cold: #64748b;
+  }
+  * { box-sizing: border-box }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 32px 24px 80px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
+  header h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  nav a { color: var(--muted); margin-left: 18px; font-size: 13px; }
+  nav a:hover { color: var(--text); }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 22px; }
+  @media (max-width: 720px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .stat .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .stat .val { font-size: 26px; font-weight: 700; margin-top: 4px; letter-spacing: -0.02em; }
+  .stat.hot .val { color: var(--hot); }
+  .stat.warm .val { color: var(--warm); }
+  .stat.cold .val { color: var(--cold); }
+
+  .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+  .toolbar input { flex: 1 1 200px; max-width: 320px; background: var(--panel-2); border: 1px solid var(--line); color: var(--text); padding: 8px 12px; border-radius: 8px; font: inherit; outline: none; }
+  .toolbar input:focus { border-color: var(--accent); }
+  .filters { display: flex; gap: 6px; }
+  .filters button { cursor: pointer; border: 1px solid var(--line); background: var(--panel); color: var(--muted); padding: 7px 12px; border-radius: 8px; font: inherit; font-size: 13px; }
+  .filters button:hover { color: var(--text); }
+  .filters button.active { background: var(--accent); color: white; border-color: var(--accent); }
+  .toolbar .right { margin-left: auto; color: var(--muted); font-size: 13px; }
+  .toolbar .refresh { cursor: pointer; background: transparent; border: 1px solid var(--line); color: var(--muted); padding: 7px 12px; border-radius: 8px; font: inherit; font-size: 13px; }
+  .toolbar .refresh:hover { color: var(--text); border-color: var(--accent); }
+
+  table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--line); font-size: 14px; vertical-align: top; }
+  th { background: var(--panel-2); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); cursor: pointer; user-select: none; font-weight: 600; }
+  th .arrow { color: var(--accent); margin-left: 4px; font-size: 11px; }
+  tr:last-child td { border-bottom: 0; }
+  tr.lead-row { cursor: pointer; }
+  tr.lead-row:hover { background: var(--panel-2); }
+  .pill { display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; }
+  .pill.hot { background: rgba(239, 68, 68, 0.12); color: var(--hot); }
+  .pill.warm { background: rgba(245, 158, 11, 0.12); color: var(--warm); }
+  .pill.cold { background: rgba(100, 116, 139, 0.18); color: #94a3b8; }
+  .score-cell { font-weight: 700; font-size: 16px; }
+  .who .name { font-weight: 600; }
+  .who .email { color: var(--muted); font-size: 12px; }
+  .when { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .msg { color: var(--muted); font-size: 13px; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .empty { text-align: center; color: var(--muted); padding: 60px 20px; }
+
+  /* Drawer */
+  .drawer-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: none; z-index: 50; }
+  .drawer-bg.open { display: block; }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100%); background: var(--panel); border-left: 1px solid var(--line); padding: 28px; overflow-y: auto; transform: translateX(100%); transition: transform 250ms ease; z-index: 51; }
+  .drawer.open { transform: translateX(0); }
+  .drawer .close { position: absolute; top: 16px; right: 16px; background: transparent; border: 0; color: var(--muted); font-size: 22px; cursor: pointer; }
+  .drawer .close:hover { color: var(--text); }
+  .drawer h2 { margin: 0 0 4px; font-size: 18px; }
+  .drawer .sub { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+  .drawer label { display: block; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px; margin-top: 16px; }
+  .drawer .box { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; white-space: pre-wrap; font-size: 14px; line-height: 1.55; }
+  .drawer .row { display: flex; gap: 10px; align-items: center; margin-top: 6px; }
+  .drawer button { cursor: pointer; border: 0; border-radius: 8px; padding: 9px 14px; font: inherit; font-weight: 600; }
+  .drawer button.primary { background: linear-gradient(180deg, var(--accent), #5a3fe6); color: white; }
+  .drawer button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); font-weight: 500; }
+
+  .footer { color: var(--muted); font-size: 12px; margin-top: 28px; text-align: center; }
+  .error-banner { background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); color: #fca5a5; padding: 10px 14px; border-radius: 8px; font-size: 13px; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Leads dashboard</h1>
+      <div class="sub">All inbound leads, scored and prioritized. Click a row to see the AI-drafted reply.</div>
+    </div>
+    <nav>
+      <a href="index.html">← Demo form</a>
+      <a href="https://github.com/dasecure/zapqr-lead-demo" target="_blank" rel="noopener">Source</a>
+    </nav>
+  </header>
+
+  <div id="err"></div>
+
+  <div class="stats">
+    <div class="stat"><div class="label">Total leads</div><div class="val" id="statTotal">–</div></div>
+    <div class="stat hot"><div class="label">Hot</div><div class="val" id="statHot">–</div></div>
+    <div class="stat warm"><div class="label">Warm</div><div class="val" id="statWarm">–</div></div>
+    <div class="stat cold"><div class="label">Cold</div><div class="val" id="statCold">–</div></div>
+  </div>
+
+  <div class="toolbar">
+    <input id="search" placeholder="Search name, email, company, message..." />
+    <div class="filters">
+      <button data-filter="all" class="active">All</button>
+      <button data-filter="hot">Hot</button>
+      <button data-filter="warm">Warm</button>
+      <button data-filter="cold">Cold</button>
+    </div>
+    <button class="refresh" id="refresh">↻ Refresh</button>
+    <span class="right" id="count">0 leads</span>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th data-sort="lead_score">Score</th>
+        <th data-sort="lead_tier">Tier</th>
+        <th data-sort="name">Lead</th>
+        <th data-sort="company">Company</th>
+        <th>Message</th>
+        <th data-sort="created_at">When</th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+
+  <div class="footer">Pulled live from Supabase REST · scored by Claude via n8n</div>
+</div>
+
+<div class="drawer-bg" id="drawerBg"></div>
+<aside class="drawer" id="drawer">
+  <button class="close" id="closeDrawer">×</button>
+  <h2 id="dName">—</h2>
+  <div class="sub" id="dMeta">—</div>
+
+  <div style="display:flex;gap:14px;align-items:center;margin-bottom:8px">
+    <span class="pill" id="dTier">—</span>
+    <span style="font-size:22px;font-weight:700" id="dScore">—</span>
+    <span style="color:var(--muted);font-size:13px">/ 100</span>
+  </div>
+
+  <label>Why this score</label>
+  <div class="box" id="dRationale">—</div>
+
+  <label>Their message</label>
+  <div class="box" id="dMessage">—</div>
+
+  <label>AI-drafted reply</label>
+  <div class="box" id="dReply">—</div>
+
+  <div class="row">
+    <button class="primary" id="dGmail">Open in Gmail</button>
+    <button class="ghost" id="dCopy">Copy reply</button>
+  </div>
+</aside>
+
+<script>
+  const SUPABASE_URL = "https://qujrfinazhwohvjeezmk.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_hLh8ya0UYWYIKTgEQ-C3Pg_KtzKLscN";
+
+  const $ = (id) => document.getElementById(id);
+  let allLeads = [];
+  let filter = "all";
+  let search = "";
+  let sortKey = "created_at";
+  let sortDir = "desc";
+
+  async function fetchLeads() {
+    const url = SUPABASE_URL + "/rest/v1/leads?select=*&order=created_at.desc&limit=200";
+    try {
+      const res = await fetch(url, {
+        headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY }
+      });
+      if (!res.ok) throw new Error("Supabase returned " + res.status);
+      allLeads = await res.json();
+      $("err").innerHTML = "";
+      render();
+    } catch (e) {
+      $("err").innerHTML = '<div class="error-banner">Could not load leads: ' + e.message + '</div>';
+    }
+  }
+
+  function render() {
+    const hot = allLeads.filter(l => l.lead_tier === "hot").length;
+    const warm = allLeads.filter(l => l.lead_tier === "warm").length;
+    const cold = allLeads.filter(l => l.lead_tier === "cold").length;
+    $("statTotal").textContent = allLeads.length;
+    $("statHot").textContent = hot;
+    $("statWarm").textContent = warm;
+    $("statCold").textContent = cold;
+
+    let list = allLeads.slice();
+    if (filter !== "all") list = list.filter(l => l.lead_tier === filter);
+    if (search) {
+      const q = search.toLowerCase();
+      list = list.filter(l => [l.name, l.email, l.company, l.message].some(v => (v||"").toLowerCase().includes(q)));
+    }
+    list.sort((a, b) => {
+      let av = a[sortKey], bv = b[sortKey];
+      if (sortKey === "created_at") { av = new Date(av).getTime(); bv = new Date(bv).getTime(); }
+      if (typeof av === "string") av = av.toLowerCase();
+      if (typeof bv === "string") bv = bv.toLowerCase();
+      if (av == null) return 1;
+      if (bv == null) return -1;
+      const cmp = av < bv ? -1 : av > bv ? 1 : 0;
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+
+    $("count").textContent = list.length + " lead" + (list.length === 1 ? "" : "s");
+
+    const tbody = $("rows");
+    if (list.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="empty">No leads match.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = list.map(l => {
+      const tier = (l.lead_tier || "cold").toLowerCase();
+      const when = relativeTime(l.created_at);
+      return '<tr class="lead-row" data-id="' + l.id + '">'
+        + '<td class="score-cell">' + (l.lead_score ?? "–") + '</td>'
+        + '<td><span class="pill ' + tier + '">' + tier.toUpperCase() + '</span></td>'
+        + '<td class="who"><div class="name">' + esc(l.name) + '</div><div class="email">' + esc(l.email) + '</div></td>'
+        + '<td>' + esc(l.company || "—") + '</td>'
+        + '<td class="msg" title="' + esc(l.message) + '">' + esc(l.message || "") + '</td>'
+        + '<td class="when">' + when + '</td>'
+        + '</tr>';
+    }).join("");
+
+    tbody.querySelectorAll("tr.lead-row").forEach(tr => {
+      tr.addEventListener("click", () => openDrawer(tr.dataset.id));
+    });
+  }
+
+  function esc(s) {
+    return String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+  }
+  function relativeTime(iso) {
+    const d = new Date(iso);
+    const diff = Math.round((Date.now() - d.getTime()) / 1000);
+    if (diff < 60) return diff + "s ago";
+    if (diff < 3600) return Math.round(diff/60) + "m ago";
+    if (diff < 86400) return Math.round(diff/3600) + "h ago";
+    if (diff < 86400*7) return Math.round(diff/86400) + "d ago";
+    return d.toLocaleDateString();
+  }
+
+  function openDrawer(id) {
+    const l = allLeads.find(x => x.id === id);
+    if (!l) return;
+    $("dName").textContent = l.name || "(no name)";
+    $("dMeta").textContent = [l.email, l.company].filter(Boolean).join(" · ");
+    const tier = (l.lead_tier || "cold").toLowerCase();
+    $("dTier").className = "pill " + tier;
+    $("dTier").textContent = tier.toUpperCase();
+    $("dScore").textContent = l.lead_score ?? "–";
+    $("dRationale").textContent = l.scoring_rationale || "—";
+    $("dMessage").textContent = l.message || "—";
+    $("dReply").textContent = l.drafted_reply || "—";
+
+    $("dGmail").onclick = () => {
+      const url = "https://mail.google.com/mail/?view=cm&fs=1"
+        + "&to=" + encodeURIComponent(l.email || "")
+        + "&su=" + encodeURIComponent("Re: your inquiry")
+        + "&body=" + encodeURIComponent(l.drafted_reply || "");
+      window.open(url, "_blank", "noopener");
+    };
+    $("dCopy").onclick = async () => {
+      await navigator.clipboard.writeText(l.drafted_reply || "");
+      $("dCopy").textContent = "Copied!";
+      setTimeout(() => $("dCopy").textContent = "Copy reply", 1500);
+    };
+
+    $("drawer").classList.add("open");
+    $("drawerBg").classList.add("open");
+  }
+  function closeDrawer() {
+    $("drawer").classList.remove("open");
+    $("drawerBg").classList.remove("open");
+  }
+  $("closeDrawer").addEventListener("click", closeDrawer);
+  $("drawerBg").addEventListener("click", closeDrawer);
+
+  document.querySelectorAll(".filters button").forEach(b => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll(".filters button").forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+      filter = b.dataset.filter;
+      render();
+    });
+  });
+  $("search").addEventListener("input", (e) => { search = e.target.value; render(); });
+  $("refresh").addEventListener("click", fetchLeads);
+
+  document.querySelectorAll("th[data-sort]").forEach(th => {
+    th.addEventListener("click", () => {
+      const k = th.dataset.sort;
+      if (sortKey === k) { sortDir = sortDir === "asc" ? "desc" : "asc"; }
+      else { sortKey = k; sortDir = (k === "lead_score" || k === "created_at") ? "desc" : "asc"; }
+      document.querySelectorAll("th[data-sort]").forEach(t => {
+        t.innerHTML = t.textContent.replace(/[▲▼]\s*$/, "").trim();
+        if (t.dataset.sort === sortKey) {
+          t.innerHTML += ' <span class="arrow">' + (sortDir === "asc" ? "▲" : "▼") + '</span>';
+        }
+      });
+      render();
+    });
+  });
+
+  fetchLeads();
+</script>
+</body>
+</html>

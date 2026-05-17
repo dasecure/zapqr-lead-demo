@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Lead Scoring Demo · live</title>
+<style>
+  :root {
+    --bg: #0b0d12;
+    --panel: #131722;
+    --panel-2: #1a1f2e;
+    --text: #e7ebf3;
+    --muted: #8892a8;
+    --line: #232a3a;
+    --accent: #7c5cff;
+    --accent-2: #46d6a6;
+    --hot: #ef4444;
+    --warm: #f59e0b;
+    --cold: #64748b;
+  }
+  * { box-sizing: border-box }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent); }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 32px 24px 80px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 28px; }
+  header h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  nav a { color: var(--muted); text-decoration: none; margin-left: 18px; font-size: 13px; }
+  nav a:hover { color: var(--text); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+  .card h2 { margin: 0 0 4px; font-size: 15px; }
+  .card .hint { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.04em; }
+  input, textarea {
+    width: 100%; background: var(--panel-2); border: 1px solid var(--line); color: var(--text);
+    padding: 10px 12px; border-radius: 8px; font: inherit; outline: none;
+  }
+  input:focus, textarea:focus { border-color: var(--accent); }
+  textarea { resize: vertical; min-height: 96px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .field { margin-bottom: 14px; }
+  button {
+    cursor: pointer; border: 0; border-radius: 8px; padding: 11px 16px; font: inherit; font-weight: 600;
+    background: linear-gradient(180deg, var(--accent), #5a3fe6); color: white;
+  }
+  button:disabled { opacity: 0.6; cursor: progress; }
+  button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); font-weight: 500; }
+  button.ghost:hover { border-color: var(--accent); }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+
+  .result-empty { color: var(--muted); font-size: 14px; text-align: center; padding: 40px 0; border: 1px dashed var(--line); border-radius: 10px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: 0.02em; }
+  .pill.hot { background: rgba(239, 68, 68, 0.12); color: var(--hot); }
+  .pill.warm { background: rgba(245, 158, 11, 0.12); color: var(--warm); }
+  .pill.cold { background: rgba(100, 116, 139, 0.18); color: #94a3b8; }
+  .score { display: flex; align-items: baseline; gap: 10px; margin: 4px 0 16px; }
+  .score .n { font-size: 44px; font-weight: 700; letter-spacing: -0.02em; }
+  .score .of { color: var(--muted); font-size: 14px; }
+  .meter { height: 6px; background: var(--panel-2); border-radius: 999px; overflow: hidden; margin-bottom: 16px; }
+  .meter > i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); width: 0; transition: width 600ms ease; }
+  .rationale { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
+  .reply-box {
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px;
+    white-space: pre-wrap; font-size: 14px; line-height: 1.55; margin-bottom: 12px;
+  }
+  .meta { color: var(--muted); font-size: 12px; }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: -2px; margin-right: 8px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .error { background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); color: #fca5a5; padding: 10px 12px; border-radius: 8px; font-size: 13px; }
+  .footer { color: var(--muted); font-size: 12px; margin-top: 28px; text-align: center; }
+  .samples { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .samples button { padding: 4px 10px; font-size: 12px; font-weight: 500; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); }
+  .samples button:hover { color: var(--text); border-color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Lead scoring demo · live</h1>
+      <div class="sub">Submit the form → Claude scores it → drafts a personalized reply → logs to Supabase. Under 5 seconds.</div>
+    </div>
+    <nav>
+      <a href="dashboard.html">Leads dashboard →</a>
+      <a href="https://github.com/dasecure/zapqr-lead-demo" target="_blank" rel="noopener">Source</a>
+    </nav>
+  </header>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Contact form</h2>
+      <div class="hint">Try a "hot" lead with specifics, or a vague "cold" one. See the score change.</div>
+
+      <div class="samples">
+        <button type="button" data-sample="hot">Hot sample</button>
+        <button type="button" data-sample="warm">Warm sample</button>
+        <button type="button" data-sample="cold">Cold sample</button>
+        <button type="button" data-sample="clear">Clear</button>
+      </div>
+
+      <form id="leadForm">
+        <div class="row">
+          <div class="field">
+            <label for="name">Name</label>
+            <input id="name" name="name" required autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" required autocomplete="off" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="company">Company</label>
+          <input id="company" name="company" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="message">Message</label>
+          <textarea id="message" name="message" required placeholder="What are you looking for? Team size, timeline, current tools..."></textarea>
+        </div>
+        <div class="actions">
+          <button type="submit" id="submitBtn">Score this lead</button>
+          <span id="status" class="meta"></span>
+        </div>
+      </form>
+    </section>
+
+    <section class="card" id="resultCard">
+      <h2>AI-scored response</h2>
+      <div class="hint">Shows the score, drafted reply, and a one-click "open in Gmail" with the reply pre-filled.</div>
+      <div id="resultEmpty" class="result-empty">Submit the form to see Claude score and draft a reply.</div>
+      <div id="result" hidden>
+        <div>
+          <span class="pill" id="tierPill"></span>
+          <span class="meta" id="tStamp" style="margin-left:10px"></span>
+        </div>
+        <div class="score">
+          <span class="n" id="scoreN">—</span>
+          <span class="of">/ 100</span>
+        </div>
+        <div class="meter"><i id="meterFill"></i></div>
+        <div class="rationale" id="rationale"></div>
+        <label>Drafted reply</label>
+        <div class="reply-box" id="replyBox"></div>
+        <div class="actions">
+          <button type="button" id="openGmail">Open in Gmail</button>
+          <button type="button" class="ghost" id="copyReply">Copy reply</button>
+          <a href="dashboard.html" style="margin-left:auto;align-self:center;font-size:13px">See it in the dashboard →</a>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="footer">
+    n8n webhook · Anthropic Messages API · Supabase REST · ~5s end-to-end
+  </div>
+</div>
+
+<script>
+  const WEBHOOK_URL = "https://mcp.dasecure.com/webhook/contact-form";
+
+  const samples = {
+    hot: {
+      name: "Sarah Chen",
+      email: "sarah.chen@northwind.example",
+      company: "Northwind Logistics",
+      message: "We have 200 reps using a legacy CRM and need to migrate by Q3. Budget approved. Can we get a demo this week?"
+    },
+    warm: {
+      name: "Tomas Becker",
+      email: "tomas@bornholm.example",
+      company: "Bornholm Industries",
+      message: "Interested in your platform for our procurement team (12 people). We currently use Excel. Looking to make a decision by end of June."
+    },
+    cold: {
+      name: "Anna Rivera",
+      email: "anna@hello.example",
+      company: "",
+      message: "just looking"
+    },
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const form = $("leadForm");
+  const submitBtn = $("submitBtn");
+  const statusEl = $("status");
+  const resultEmpty = $("resultEmpty");
+  const result = $("result");
+  let lastLead = null;
+
+  document.querySelectorAll(".samples button").forEach(b => {
+    b.addEventListener("click", () => {
+      const k = b.dataset.sample;
+      if (k === "clear") { form.reset(); return; }
+      const s = samples[k];
+      $("name").value = s.name;
+      $("email").value = s.email;
+      $("company").value = s.company;
+      $("message").value = s.message;
+    });
+  });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const payload = {
+      name: $("name").value.trim(),
+      email: $("email").value.trim(),
+      company: $("company").value.trim(),
+      message: $("message").value.trim(),
+    };
+    lastLead = payload;
+
+    submitBtn.disabled = true;
+    statusEl.innerHTML = '<span class="spinner"></span>Sending to Claude...';
+    result.hidden = true;
+    resultEmpty.hidden = true;
+
+    const started = Date.now();
+    try {
+      const res = await fetch(WEBHOOK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error("Webhook returned " + res.status);
+      const data = await res.json();
+      const elapsed = ((Date.now() - started) / 1000).toFixed(1);
+      renderResult(data, elapsed);
+      statusEl.textContent = "Scored in " + elapsed + "s.";
+    } catch (err) {
+      resultEmpty.hidden = false;
+      resultEmpty.innerHTML = '<div class="error">Error: ' + err.message + '</div>';
+      statusEl.textContent = "";
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+
+  function renderResult(data, elapsed) {
+    const score = Number(data.lead_score) || 0;
+    const tier = (data.lead_tier || "").toLowerCase();
+    const reply = data.drafted_reply || "";
+
+    $("scoreN").textContent = score;
+    const pill = $("tierPill");
+    pill.className = "pill " + (["hot","warm","cold"].includes(tier) ? tier : "cold");
+    pill.textContent = tier ? tier.toUpperCase() : "—";
+    $("tStamp").textContent = "scored " + elapsed + "s ago";
+    $("meterFill").style.width = Math.max(2, Math.min(100, score)) + "%";
+    $("rationale").textContent = data.scoring_rationale || "";
+    $("replyBox").textContent = reply;
+
+    $("openGmail").onclick = () => {
+      if (!lastLead) return;
+      const subject = "Re: your inquiry";
+      const url = "https://mail.google.com/mail/?view=cm&fs=1"
+        + "&to=" + encodeURIComponent(lastLead.email)
+        + "&su=" + encodeURIComponent(subject)
+        + "&body=" + encodeURIComponent(reply);
+      window.open(url, "_blank", "noopener");
+    };
+    $("copyReply").onclick = async () => {
+      await navigator.clipboard.writeText(reply);
+      $("copyReply").textContent = "Copied!";
+      setTimeout(() => $("copyReply").textContent = "Copy reply", 1500);
+    };
+
+    result.hidden = false;
+  }
+</script>
+</body>
+</html>
