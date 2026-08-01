@@ -55,6 +55,7 @@
   .pill.hot { background: rgba(239, 68, 68, 0.12); color: var(--hot); }
   .pill.warm { background: rgba(245, 158, 11, 0.12); color: var(--warm); }
   .pill.cold { background: rgba(100, 116, 139, 0.18); color: #94a3b8; }
+  .pill.unscored { background: rgba(148, 163, 184, 0.1); color: var(--muted); border: 1px dashed var(--line); }
   .score { display: flex; align-items: baseline; gap: 10px; margin: 4px 0 16px; }
   .score .n { font-size: 44px; font-weight: 700; letter-spacing: -0.02em; }
   .score .of { color: var(--muted); font-size: 14px; }
@@ -66,6 +67,7 @@
     white-space: pre-wrap; font-size: 14px; line-height: 1.55; margin-bottom: 12px;
   }
   .meta { color: var(--muted); font-size: 12px; }
+  .model-tag { display: inline-block; margin-top: 10px; padding: 3px 8px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: -2px; margin-right: 8px; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .error { background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); color: #fca5a5; padding: 10px 12px; border-radius: 8px; font-size: 13px; }
@@ -80,7 +82,7 @@
   <header>
     <div>
       <h1>Lead scoring demo · live</h1>
-      <div class="sub">Submit the form → Claude scores it → drafts a personalized reply → logs to Supabase. Under 5 seconds.</div>
+      <div class="sub">Submit the form → RouteLLM scores it → drafts a personalized reply → logs to Supabase. Under 5 seconds.</div>
     </div>
     <nav>
       <a href="dashboard.html">Leads dashboard →</a>
@@ -129,7 +131,7 @@
     <section class="card" id="resultCard">
       <h2>AI-scored response</h2>
       <div class="hint">Shows the score, drafted reply, and a one-click "open in Gmail" with the reply pre-filled.</div>
-      <div id="resultEmpty" class="result-empty">Submit the form to see Claude score and draft a reply.</div>
+      <div id="resultEmpty" class="result-empty">Submit the form to see the model score it and draft a reply.</div>
       <div id="result" hidden>
         <div>
           <span class="pill" id="tierPill"></span>
@@ -148,17 +150,18 @@
           <button type="button" class="ghost" id="copyReply">Copy reply</button>
           <a href="dashboard.html" style="margin-left:auto;align-self:center;font-size:13px">See it in the dashboard →</a>
         </div>
+        <div><span class="model-tag" id="modelTag" hidden></span></div>
       </div>
     </section>
   </div>
 
   <div class="footer">
-    n8n webhook · Anthropic Messages API · Supabase REST · ~5s end-to-end
+    n8n webhook · Abacus RouteLLM gateway (metered) · Supabase REST · ~5s end-to-end
   </div>
 </div>
 
 <script>
-  const WEBHOOK_URL = "https://mcp.dasecure.com/webhook/contact-form";
+  const WEBHOOK_URL = "https://mcp.dasecure.com/webhook/contact-form-v2";
 
   const samples = {
     hot: {
@@ -212,7 +215,7 @@
     lastLead = payload;
 
     submitBtn.disabled = true;
-    statusEl.innerHTML = '<span class="spinner"></span>Sending to Claude...';
+    statusEl.innerHTML = '<span class="spinner"></span>Scoring via RouteLLM...';
     result.hidden = true;
     resultEmpty.hidden = true;
 
@@ -227,7 +230,9 @@
       const data = await res.json();
       const elapsed = ((Date.now() - started) / 1000).toFixed(1);
       renderResult(data, elapsed);
-      statusEl.textContent = "Scored in " + elapsed + "s.";
+      statusEl.textContent = data.scored === false
+        ? "Saved, but scoring was unavailable."
+        : "Scored in " + elapsed + "s.";
     } catch (err) {
       resultEmpty.hidden = false;
       resultEmpty.innerHTML = '<div class="error">Error: ' + err.message + '</div>';
@@ -238,21 +243,35 @@
   });
 
   function renderResult(data, elapsed) {
+    const scored = data.scored !== false;
     const score = Number(data.lead_score) || 0;
     const tier = (data.lead_tier || "").toLowerCase();
     const reply = data.drafted_reply || "";
 
-    $("scoreN").textContent = score;
+    $("scoreN").textContent = scored ? score : "—";
     const pill = $("tierPill");
-    pill.className = "pill " + (["hot","warm","cold"].includes(tier) ? tier : "cold");
+    const known = ["hot", "warm", "cold"].includes(tier);
+    pill.className = "pill " + (scored ? (known ? tier : "cold") : "unscored");
     pill.textContent = tier ? tier.toUpperCase() : "—";
     $("tStamp").textContent = "scored " + elapsed + "s ago";
-    $("meterFill").style.width = Math.max(2, Math.min(100, score)) + "%";
+    $("meterFill").style.width = (scored ? Math.max(2, Math.min(100, score)) : 0) + "%";
     $("rationale").textContent = data.scoring_rationale || "";
-    $("replyBox").textContent = reply;
+    $("replyBox").textContent = reply || "(no reply drafted)";
+
+    const modelTag = $("modelTag");
+    if (data.model_used) {
+      const latency = data.latency_ms ? " · " + data.latency_ms + "ms" : "";
+      modelTag.textContent = "routed to " + data.model_used + latency;
+      modelTag.hidden = false;
+    } else {
+      modelTag.hidden = true;
+    }
+
+    $("openGmail").disabled = !reply;
+    $("copyReply").disabled = !reply;
 
     $("openGmail").onclick = () => {
-      if (!lastLead) return;
+      if (!lastLead || !reply) return;
       const subject = "Re: your inquiry";
       const url = "https://mail.google.com/mail/?view=cm&fs=1"
         + "&to=" + encodeURIComponent(lastLead.email)
@@ -261,6 +280,7 @@
       window.open(url, "_blank", "noopener");
     };
     $("copyReply").onclick = async () => {
+      if (!reply) return;
       await navigator.clipboard.writeText(reply);
       $("copyReply").textContent = "Copied!";
       setTimeout(() => $("copyReply").textContent = "Copy reply", 1500);
